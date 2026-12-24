@@ -77,10 +77,10 @@ impl<'a> Parser<'a> {
     }
 
     fn unary_op(&mut self) -> Result<(), RunError> {
-        // TODO: Please change this value to something reasonable
+        let op = self.prev_tok()?.clone();
         self.parse_precedence(Prec::Unary)?;
 
-        match self.prev_tok()? {
+        match op {
             Token::Minus => self.code.write_byte(OpCode::Negate as u8),
             Token::Not => self.code.write_byte(OpCode::Not as u8),
             _ => return Self::error("Unrecognized unary operator")
