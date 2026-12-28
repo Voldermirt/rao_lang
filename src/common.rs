@@ -17,6 +17,11 @@ pub mod bytecode {
         StoreVar = 9,
         Negate = 10,
         Not = 11,
+        Less = 12,
+        Greater = 13,
+        Equals = 14,
+        LogicAnd = 15,
+        LogicOr = 16,
     }
 
     impl OpCode {
@@ -34,6 +39,11 @@ pub mod bytecode {
                 9 => Ok(StoreVar),
                 10 => Ok(Negate),
                 11 => Ok(Not),
+                12 => Ok(Less),
+                13 => Ok(Greater),
+                14 => Ok(Equals),
+                15 => Ok(LogicAnd),
+                16 => Ok(LogicOr),
                 x => Err(RunError::CompileError(format!("Unknown opcode: {x}")))
             }
         }
@@ -108,6 +118,11 @@ pub mod bytecode {
                 StoreVar => 1,
                 Negate => Self::dis_simple(idx, "NEGATE"),
                 Not => Self::dis_simple(idx, "NOT"),
+                Less => Self::dis_simple(idx, "LESS"),
+                Greater => Self::dis_simple(idx, "GREATER"),
+                Equals => Self::dis_simple(idx, "EQUALS"),
+                LogicAnd => Self::dis_simple(idx, "LOGIC_AND"),
+                LogicOr => Self::dis_simple(idx, "LOGIC_OR")
             }
         }
 
@@ -125,35 +140,108 @@ pub mod bytecode {
 }
 
 pub mod value {
+    use std::cmp::Ordering;
     use std::fmt::{Display, Formatter};
 
-    pub struct Value {
-        val: Box<f64>,
+    #[derive(Clone, PartialEq)]
+    pub enum Value {
+        Num(f64),
+        Str(String),
+        Bool(bool),
+        Null,
     }
 
     impl Value {
-        pub fn new(val: f64) -> Value {
-            Value {
-                val: Box::from(val),
+        pub fn is_num(&self) -> bool {
+            match self {
+                Value::Num(_) => true,
+                _ => false,
             }
         }
 
-        pub fn get(&self) -> &f64 {
-            &self.val
+        pub fn is_str(&self) -> bool {
+            match self {
+                Value::Str(_) => true,
+                _ => false,
+            }
         }
-    }
 
-    impl Clone for Value {
-        fn clone(&self) -> Self {
-            Value {
-                val: Box::new(*self.get())
+        pub fn is_bool(&self) -> bool {
+            match self {
+                Value::Bool(_) => true,
+                _ => false,
+            }
+        }
+
+        pub fn is_null(&self) -> bool {
+            match self {
+                Value::Null => true,
+                _ => false,
+            }
+        }
+
+        pub fn get_num(&self) -> Option<f64> {
+            match self {
+                Value::Num(val) => Some(*val),
+                _ => None,
+            }
+        }
+
+        pub fn get_str(&self) -> Option<&str> {
+            match self {
+                Value::Str(val) => Some(val),
+                _ => None,
+            }
+        }
+
+        pub fn get_bool(&self) -> Option<bool> {
+            match self {
+                Value::Bool(val) => Some(*val),
+                _ => None,
             }
         }
     }
+
 
     impl Display for Value {
         fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-            f.write_str(&format!("{}", self.get()))
+            match self {
+                Value::Num(val) => f.write_str(&format!("{}", val)),
+                Value::Str(val) => f.write_str(&format!("{}", val)),
+                Value::Bool(val) => f.write_str(&format!("{}", val)),
+                Value::Null => f.write_str("null"),
+            }
+        }
+    }
+
+    impl PartialOrd for Value {
+        fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+            match self {
+                Value::Num(val) => {
+                    let Value::Num(otherval) = other else {
+                      return None
+                    };
+                    val.partial_cmp(otherval)
+                },
+                Value::Str(val) => {
+                    let Value::Str(otherval) = other else {
+                      return None;
+                    };
+                    val.partial_cmp(otherval)
+                },
+                Value::Bool(val) => {
+                    let Value::Bool(otherval) = other else {
+                        return None;
+                    };
+                    val.partial_cmp(otherval)
+                },
+                Value::Null => {
+                    if !matches!(other, Value::Null) {
+                        return None;
+                    }
+                    Some(Ordering::Equal)
+                }
+            }
         }
     }
 }

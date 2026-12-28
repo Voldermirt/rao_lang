@@ -18,8 +18,12 @@ pub enum Token<'a> {
     LessEqual,
     Greater,
     GreaterEqual,
-    Not,
     NotEqual,
+
+    // Logic
+    Not,
+    LogicAnd,
+    LogicOr,
 
     // Organization
     LParen,
@@ -46,18 +50,6 @@ pub enum Token<'a> {
     // Misc
     Eof,
 }
-
-/*
-impl<'a> Clone for Token<'a> {
-    fn clone(&self) -> Self {
-        match self {
-            Token::Identifier(id) => Token::Identifier(id.clone()),
-            Token::Number(num) => Token::Number(*num),
-            Token::String(s) => Token::String(s.clone()),
-            x => *x
-        }
-    }
-}*/
 
 pub struct Tokenizer<'a> {
     src: &'a str,
@@ -110,7 +102,7 @@ impl<'a> Tokenizer<'a> {
             '%' => Ok(Token::Modulus),
 
             '=' => {
-                if let Some(next) = self.peek() && next.1 == '=' {
+                if self.check('=') {
                     self.advance();
                     Ok(Token::EqualEqual)
                 } else {
@@ -118,7 +110,7 @@ impl<'a> Tokenizer<'a> {
                 }
             },
             '<' => {
-                if let Some(next) = self.peek() && next.1 == '=' {
+                if self.check('=') {
                     self.advance();
                     Ok(Token::LessEqual)
                 } else {
@@ -126,7 +118,7 @@ impl<'a> Tokenizer<'a> {
                 }
             },
             '>' => {
-                if let Some(next) = self.peek() && next.1 == '=' {
+                if self.check('=') {
                     self.advance();
                     Ok(Token::GreaterEqual)
                 } else {
@@ -134,7 +126,7 @@ impl<'a> Tokenizer<'a> {
                 }
             },
             '!' => {
-                if let Some(next) = self.peek() && next.1 == '=' {
+                if self.check('=') {
                     self.advance();
                     Ok(Token::NotEqual)
                 } else {
@@ -148,8 +140,25 @@ impl<'a> Tokenizer<'a> {
             '}' => Ok(Token::RBrace),
             ';' => Ok(Token::Semicolon),
 
+            '&' => {
+                if self.check('&') {
+                    self.advance();
+                    Ok(Token::LogicAnd)
+                } else {
+                    Err(RunError::CompileError("Unexpected character '&'".to_string()))
+                }
+            }
+            '|' => {
+                if self.check('|') {
+                    self.advance();
+                    Ok(Token::LogicOr)
+                } else {
+                    Err(RunError::CompileError("Unexpected character '|'".to_string()))
+                }
+            }
+            
             '"' => self.generate_string(),
-
+            
             c => {
                 // Number
                 if c.is_ascii_digit() {
@@ -182,6 +191,14 @@ impl<'a> Tokenizer<'a> {
 
     fn is_at_end(&mut self) -> bool {
         self.indices.peek().is_none()
+    }
+
+    fn check(&mut self, c: char) -> bool {
+        if let Some(next) = self.peek() && next.1 == c {
+            true
+        } else {
+            false
+        }
     }
 
     fn skip_whitespace(&mut self) {

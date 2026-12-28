@@ -29,38 +29,72 @@ impl VM {
             match byte {
                 OpCode::Return => break,
                 OpCode::Add => {
-                    let lhs = *self.pop_val()?.get();
-                    let rhs = *self.pop_val()?.get();
-                    self.push_val(Value::new(lhs + rhs));
+                    let Some(rhs) = self.pop_val()?.get_num() else {
+                        return Self::error("Expected number");
+                    };
+
+                    let Some(lhs) = self.pop_val()?.get_num() else {
+                        return Self::error("Expected number");
+                    };
+
+                    self.push_val(Value::Num(lhs + rhs));
                 }
                 OpCode::Sub => {
-                    let rhs = *self.pop_val()?.get();
-                    let lhs = *self.pop_val()?.get();
-                    self.push_val(Value::new(lhs - rhs));
+                    let Some(rhs) = self.pop_val()?.get_num() else {
+                        return Self::error("Expected number");
+                    };
+
+                    let Some(lhs) = self.pop_val()?.get_num() else {
+                        return Self::error("Expected number");
+                    };
+
+
+                    self.push_val(Value::Num(lhs - rhs));
                 }
                 OpCode::Mul => {
-                    let rhs = *self.pop_val()?.get();
-                    let lhs = *self.pop_val()?.get();
-                    self.push_val(Value::new(lhs * rhs));
+                    let Some(rhs) = self.pop_val()?.get_num() else {
+                        return Self::error("Expected number");
+                    };
+
+                    let Some(lhs) = self.pop_val()?.get_num() else {
+                        return Self::error("Expected number");
+                    };
+
+
+                    self.push_val(Value::Num(lhs * rhs));
                 }
                 OpCode::Div => {
-                    let rhs = *self.pop_val()?.get();
-                    let lhs = *self.pop_val()?.get();
+                    let Some(rhs) = self.pop_val()?.get_num() else {
+                        return Self::error("Expected number");
+                    };
+
+                    let Some(lhs) = self.pop_val()?.get_num() else {
+                        return Self::error("Expected number");
+                    };
+
                     if rhs == 0.0 {
                         return Self::error("Division by zero!");
                     }
-                    self.push_val(Value::new(lhs / rhs));
+
+                    self.push_val(Value::Num(lhs / rhs));
                 }
                 OpCode::Mod => {
-                    let rhs = *self.pop_val()?.get();
-                    let lhs = *self.pop_val()?.get();
+                    let Some(rhs) = self.pop_val()?.get_num() else {
+                        return Self::error("Expected number");
+                    };
+
+                    let Some(lhs) = self.pop_val()?.get_num() else {
+                        return Self::error("Expected number");
+                    };
+
                     if rhs == 0.0 {
                         return Self::error("Division by zero!");
                     }
-                    self.push_val(Value::new(lhs % rhs));
+
+                    self.push_val(Value::Num(lhs % rhs));
                 }
                 OpCode::Print => {
-                    let val = *self.pop_val()?.get();
+                    let val = self.pop_val()?;
                     println!("{}", val)
                 }
                 OpCode::Constant => {
@@ -73,10 +107,55 @@ impl VM {
                 OpCode::LoadVar => {}
                 OpCode::StoreVar => {}
                 OpCode::Negate => {
-                    let val = *self.pop_val()?.get();
-                    self.push_val(Value::new(-val));
+                    let Some(val) = self.pop_val()?.get_num() else {
+                        return Self::error("Expected number");
+                    };
+                    self.push_val(Value::Num(-val));
                 }
-                _ => unimplemented!()
+                OpCode::Not => {
+                    let Some(val) = self.pop_val()?.get_bool() else {
+                      return Self::error("Expected boolean");
+                    };
+                    self.push_val(Value::Bool(!val));
+                }
+                OpCode::Less => {
+                    let rhs = self.pop_val()?;
+                    let lhs = self.pop_val()?;
+
+                    self.push_val(Value::Bool(lhs < rhs));
+                }
+                OpCode::Greater => {
+                    let rhs = self.pop_val()?;
+                    let lhs = self.pop_val()?;
+
+                    self.push_val(Value::Bool(lhs > rhs));
+                }
+                OpCode::Equals => {
+                    let rhs = self.pop_val()?;
+                    let lhs = self.pop_val()?;
+
+                    self.push_val(Value::Bool(lhs == rhs));
+                }
+                OpCode::LogicAnd => {
+                    let Some(lhs) = self.pop_val()?.get_bool() else {
+                        return Self::error("Expected boolean")
+                    };
+                    let Some(rhs) = self.pop_val()?.get_bool() else {
+                        return Self::error("Expected boolean")
+                    };
+
+                    self.push_val(Value::Bool(lhs && rhs));
+                }
+                OpCode::LogicOr => {
+                    let Some(lhs) = self.pop_val()?.get_bool() else {
+                        return Self::error("Expected boolean")
+                    };
+                    let Some(rhs) = self.pop_val()?.get_bool() else {
+                        return Self::error("Expected boolean")
+                    };
+
+                    self.push_val(Value::Bool(lhs || rhs));
+                }
             }
         }
 

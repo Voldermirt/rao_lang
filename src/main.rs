@@ -12,7 +12,7 @@ fn run_file(fname: &str) -> Result<(), RunError>{
         },
     };
 
-    run(src)
+    run(src, true)
 }
 
 fn run_repl() {
@@ -23,11 +23,11 @@ fn run_repl() {
         let mut src = String::new();
         io::stdin().read_line(&mut src).expect("Failed to read input");
 
-        if src == "exit" {
+        if src.starts_with("exit") {
             again = false;
         }
 
-        if let Err(e) = run(src) {
+        if let Err(e) = run(src, true) {
             eprintln!("{}", e);
         }
     }

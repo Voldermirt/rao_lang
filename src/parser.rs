@@ -1,5 +1,4 @@
 use crate::common::{bytecode::*, value::Value};
-use crate::parser::Prec::Expression;
 use crate::RunError;
 use crate::tokenizer::Token;
 
@@ -62,10 +61,7 @@ impl<'a> Parser<'a> {
             //Token::Var => {}
             //Token::Func => {}
             //Token::Print => {}
-            //Token::String(_) => {}
-            //Token::True => {}
-            //Token::False => {}
-            Token::Number(_) => Some(Self::literal),
+            Token::Number(_) | Token::String(_)| Token::True | Token::False => Some(Self::literal),
             //Token::Identifier(_) => {}
             _ => None
         }
@@ -95,23 +91,23 @@ impl<'a> Parser<'a> {
 
         self.parse_precedence(prec)?;
 
-        let opcode = match op {
-            Token::Plus => OpCode::Add,
-            Token::Minus => OpCode::Sub,
-            Token::Star => OpCode::Mul,
-            Token::Slash => OpCode::Div,
-            Token::Modulus => OpCode::Mod,
-            /*Token::Equal => {}
-            Token::EqualEqual => {}
-            Token::Less => {}
-            Token::LessEqual => {}
-            Token::Greater => {}
-            Token::GreaterEqual => {}
-            Token::NotEqual => {}*/
+        match op {
+            Token::Plus => self.code.write_byte(OpCode::Add as u8),
+            Token::Minus => self.code.write_byte(OpCode::Sub as u8),
+            Token::Star => self.code.write_byte(OpCode::Mul as u8),
+            Token::Slash => self.code.write_byte(OpCode::Div as u8),
+            Token::Modulus => self.code.write_byte(OpCode::Mod as u8),
+            //Token::Equal => {}
+            Token::EqualEqual => self.code.write_byte(OpCode::Equals as u8),
+            Token::Less => self.code.write_byte(OpCode::Less as u8),
+            Token::LessEqual => self.code.write_bytes(OpCode::Greater as u8, OpCode::Not as u8),
+            Token::Greater => self.code.write_byte(OpCode::Greater as u8),
+            Token::GreaterEqual => self.code.write_bytes(OpCode::Less as u8, OpCode::Not as u8),
+            Token::NotEqual => self.code.write_bytes(OpCode::Equals as u8, OpCode::Not as u8),
+            Token::LogicAnd => self.code.write_byte(OpCode::LogicAnd as u8),
+            Token::LogicOr => self.code.write_byte(OpCode::LogicOr as u8),
             _ => return Self::error("Unrecognized binary operator")
         };
-
-        self.code.write_byte(opcode as u8);
 
         Ok(())
     }
@@ -130,9 +126,11 @@ impl<'a> Parser<'a> {
 
     fn constant_value(tok: &Token) -> Option<Value> {
         match tok {
-            Token::String(s) => None, // Temp
-            Token::Identifier(i) => None, // Temp
-            Token::Number(n) => Some(Value::new(*n)),
+            Token::String(s) => Some(Value::Str(s.to_string())), // Temp
+            Token::Identifier(i) => Some(Value::Str(i.to_string())), // Temp
+            Token::Number(n) => Some(Value::Num(*n)),
+            Token::True => Some(Value::Bool(true)),
+            Token::False => Some(Value::Bool(false)),
             _ => None
         }
     }
@@ -173,6 +171,7 @@ enum Prec {
     None,
     Expression,
     Assign, // =
+    Logic, // && ||
     Comparison, // == < <= > >= !=
     Term, // + -
     Factor, // * / %
@@ -189,6 +188,7 @@ impl Prec {
             Plus | Minus => Term,
             Star | Slash | Modulus => Factor,
             Equal => Assign,
+            LogicAnd | LogicOr => Logic,
             EqualEqual | Less | LessEqual | Greater | GreaterEqual | NotEqual => Comparison,
             Not => Unary,
             _ => None
@@ -200,7 +200,8 @@ impl Prec {
         match self {
             None => Expression,
             Expression => Assign,
-            Assign => Comparison,
+            Assign => Logic,
+            Logic => Comparison,
             Comparison => Term,
             Term => Factor,
             Factor => Unary,
