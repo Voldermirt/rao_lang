@@ -27,7 +27,7 @@ fn run_repl() {
             again = false;
         }
 
-        if let Err(e) = run(src, true) {
+        if let Err(e) = run(src, false) {
             eprintln!("{}", e);
         }
     }

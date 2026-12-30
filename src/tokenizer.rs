@@ -3,7 +3,7 @@ use std::str::{CharIndices};
 use crate::RunError;
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Token<'a> {
+pub enum TokenType<'a> {
     // Arithmetic operators
     Plus,
     Minus,
@@ -51,6 +51,21 @@ pub enum Token<'a> {
     Eof,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Token<'a> {
+    pub tok_type: TokenType<'a>,
+    pub line: i32,
+}
+
+impl<'a> Token<'a> {
+    pub fn new(tok: TokenType<'a>, line: i32) -> Self {
+        Token {
+            tok_type: tok,
+            line
+        }
+    }
+}
+
 pub struct Tokenizer<'a> {
     src: &'a str,
     tok_start: usize,
@@ -85,75 +100,75 @@ impl<'a> Tokenizer<'a> {
     }
 
     fn create_token(&mut self) -> Result<Token<'a>, RunError> {
-        self.advance();
+        self.advance()?;
 
-        self.skip_whitespace();
+        self.skip_whitespace()?;
         self.tok_start = self.cur.0;
 
         if self.is_at_end() {
-            return Ok(Token::Eof);
+            return Ok(self.make_tok(TokenType::Eof));
         }
 
         match self.cur.1 {
-            '+' => Ok(Token::Plus),
-            '-' => Ok(Token::Minus),
-            '*' => Ok(Token::Star),
-            '/' => Ok(Token::Slash),
-            '%' => Ok(Token::Modulus),
+            '+' => Ok(self.make_tok(TokenType::Plus)),
+            '-' => Ok(self.make_tok(TokenType::Minus)),
+            '*' => Ok(self.make_tok(TokenType::Star)),
+            '/' => Ok(self.make_tok(TokenType::Slash)),
+            '%' => Ok(self.make_tok(TokenType::Modulus)),
 
             '=' => {
                 if self.check('=') {
-                    self.advance();
-                    Ok(Token::EqualEqual)
+                    self.advance()?;
+                    Ok(self.make_tok(TokenType::EqualEqual))
                 } else {
-                    Ok(Token::Equal)
+                    Ok(self.make_tok(TokenType::Equal))
                 }
             },
             '<' => {
                 if self.check('=') {
-                    self.advance();
-                    Ok(Token::LessEqual)
+                    self.advance()?;
+                    Ok(self.make_tok(TokenType::LessEqual))
                 } else {
-                    Ok(Token::Less)
+                    Ok(self.make_tok(TokenType::Less))
                 }
             },
             '>' => {
                 if self.check('=') {
-                    self.advance();
-                    Ok(Token::GreaterEqual)
+                    self.advance()?;
+                    Ok(self.make_tok(TokenType::GreaterEqual))
                 } else {
-                    Ok(Token::Greater)
+                    Ok(self.make_tok(TokenType::Greater))
                 }
             },
             '!' => {
                 if self.check('=') {
-                    self.advance();
-                    Ok(Token::NotEqual)
+                    self.advance()?;
+                    Ok(self.make_tok(TokenType::NotEqual))
                 } else {
-                    Ok(Token::Not)
+                    Ok(self.make_tok(TokenType::Not))
                 }
             },
 
-            '(' => Ok(Token::LParen),
-            ')' => Ok(Token::RParen),
-            '{' => Ok(Token::LBrace),
-            '}' => Ok(Token::RBrace),
-            ';' => Ok(Token::Semicolon),
+            '(' => Ok(self.make_tok(TokenType::LParen)),
+            ')' => Ok(self.make_tok(TokenType::RParen)),
+            '{' => Ok(self.make_tok(TokenType::LBrace)),
+            '}' => Ok(self.make_tok(TokenType::RBrace)),
+            ';' => Ok(self.make_tok(TokenType::Semicolon)),
 
             '&' => {
                 if self.check('&') {
-                    self.advance();
-                    Ok(Token::LogicAnd)
+                    self.advance()?;
+                    Ok(self.make_tok(TokenType::LogicAnd))
                 } else {
-                    Err(RunError::CompileError("Unexpected character '&'".to_string()))
+                    Err(self.error("Unexpected character '&'"))
                 }
             }
             '|' => {
                 if self.check('|') {
-                    self.advance();
-                    Ok(Token::LogicOr)
+                    self.advance()?;
+                    Ok(self.make_tok(TokenType::LogicOr))
                 } else {
-                    Err(RunError::CompileError("Unexpected character '|'".to_string()))
+                    Err(self.error("Unexpected character '|'"))
                 }
             }
             
@@ -162,27 +177,32 @@ impl<'a> Tokenizer<'a> {
             c => {
                 // Number
                 if c.is_ascii_digit() {
-                    return Ok(self.generate_number());
+                    return Ok(self.generate_number())?;
                 }
 
                 // Identifier or keyword
                 if c.is_alphabetic() || c == '_' {
-                    return Ok(self.keyword_or_identifier());
+                    return Ok(self.keyword_or_identifier())?;
                 }
 
                 // Something??
-                Err(RunError::CompileError(format!("Unexpected character '{}'", c)))
+                Err(self.error(&format!("Unexpected character '{c}'")))
             }
         }
     }
 
-    fn advance(&mut self) {
+    fn advance(&mut self) -> Result<(), RunError> {
         if self.is_at_end() {
-            return
+            return Ok(())
         }
 
-        let c = self.indices.next().expect("Somehow attempted reading past the end of the source code!");
+        let c = match self.indices.next() {
+            Some(x) => x,
+            None => return Err(self.error("Somehow attempted reading past the end of the source code!"))
+        };
+
         self.cur = c;
+        Ok(())
     }
 
     fn peek(&mut self) -> Option<&(usize, char)> {
@@ -201,77 +221,93 @@ impl<'a> Tokenizer<'a> {
         }
     }
 
-    fn skip_whitespace(&mut self) {
+    fn skip_whitespace(&mut self) -> Result<(), RunError> {
         while !self.is_at_end() && self.cur.1.is_whitespace() {
             if self.cur.1 == '\n' {
                 self.line += 1;
             }
 
-            self.advance();
+            self.advance()?;
         }
+
+        Ok(())
     }
 
     fn generate_string(&mut self) -> Result<Token<'a>, RunError> {
         // At this point cur is '"'
-        self.advance();
+        self.advance()?;
         self.tok_start = self.cur.0;
 
         while !self.is_at_end() && self.cur.1 != '"' {
-            self.advance();
+            if self.cur.1 == '\n' {
+                self.line += 1;
+            }
+            self.advance()?;
         }
 
         // Now cur should be '"' again
         if self.cur.1 != '"' {
-            return Err(RunError::CompileError("Unterminated string".to_string()));
+            return Err(self.error("Unterminated string"));
         }
 
-        Ok(Token::String(&self.src[self.tok_start..self.cur.0]))
+        Ok(self.make_tok(TokenType::String(&self.src[self.tok_start..self.cur.0])))
     }
 
-    fn generate_number(&mut self) -> Token<'a> {
+    fn generate_number(&mut self) -> Result<Token<'a>, RunError> {
         while !self.is_at_end() && self.peek().unwrap().1.is_ascii_digit() {
-            self.advance();
+            self.advance()?;
         }
 
         if self.peek().unwrap().1 == '.' {
             // Decimal stuff
-            self.advance();
+            self.advance()?;
 
             while !self.is_at_end() && self.peek().unwrap().1.is_ascii_digit() {
-                self.advance();
+                self.advance()?;
             }
         }
 
         let literal = &self.src[self.tok_start..self.peek().unwrap().0];
-        let number : f64 = literal.parse().expect(&format!("Error parsing '{}' to a number!", literal));
+        let number : f64 = match literal.parse() {
+            Ok(x) => x,
+            Err(_) => return Err(self.error(&format!("Error parsing '{}' to a number!", literal)))
+        };
 
-        Token::Number(number)
+        Ok(self.make_tok(TokenType::Number(number)))
     }
 
-    fn keyword_or_identifier(&mut self) -> Token<'a> {
+    fn keyword_or_identifier(&mut self) -> Result<Token<'a>, RunError> {
         while !self.is_at_end() && (self.peek().unwrap().1.is_alphanumeric() || self.peek().unwrap().1 == '_') {
-            self.advance();
+            self.advance()?;
         }
 
         let literal = &self.src[self.tok_start..self.peek().unwrap().0];
-        if let Some(keyword) = Self::keyword(literal) {
-            return keyword;
+        if let Some(keyword) = self.keyword(literal) {
+            return Ok(keyword);
         }
 
-        Token::Identifier(literal)
+        Ok(self.make_tok(TokenType::Identifier(literal)))
     }
 
-    fn keyword(literal: &str) -> Option<Token<'a>> {
+    fn keyword(&self, literal: &str) -> Option<Token<'a>> {
         match literal {
-            "if" => Some(Token::If),
-            "while" => Some(Token::While),
-            "for" => Some(Token::For),
-            "var" => Some(Token::Var),
-            "func" => Some(Token::Func),
-            "print" => Some(Token::Print),
-            "true" => Some(Token::True),
-            "false" => Some(Token::False),
+            "if" => Some(self.make_tok(TokenType::If)),
+            "while" => Some(self.make_tok(TokenType::While)),
+            "for" => Some(self.make_tok(TokenType::For)),
+            "var" => Some(self.make_tok(TokenType::Var)),
+            "func" => Some(self.make_tok(TokenType::Func)),
+            "print" => Some(self.make_tok(TokenType::Print)),
+            "true" => Some(self.make_tok(TokenType::True)),
+            "false" => Some(self.make_tok(TokenType::False)),
             _ => None
         }
+    }
+
+    fn make_tok(&self, tok: TokenType<'a>) -> Token<'a> {
+        Token::new(tok, self.line)
+    }
+
+    fn error(&self, msg: &str) -> RunError {
+        RunError::CompileError(format!("Error on line: {}: {}", self.line, msg))
     }
 }

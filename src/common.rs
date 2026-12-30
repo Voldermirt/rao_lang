@@ -22,6 +22,7 @@ pub mod bytecode {
         Equals = 14,
         LogicAnd = 15,
         LogicOr = 16,
+        Pop = 17,
     }
 
     impl OpCode {
@@ -44,6 +45,7 @@ pub mod bytecode {
                 14 => Ok(Equals),
                 15 => Ok(LogicAnd),
                 16 => Ok(LogicOr),
+                17 => Ok(Pop),
                 x => Err(RunError::CompileError(format!("Unknown opcode: {x}")))
             }
         }
@@ -51,6 +53,7 @@ pub mod bytecode {
 
     pub struct CodeBlock {
         bytes: Vec<u8>,
+        lines: Vec<(i32, usize)>, // (line, # of bytes per line)
         constants: Vec<Value>,
     }
 
@@ -58,6 +61,7 @@ pub mod bytecode {
         pub fn new() -> CodeBlock {
             CodeBlock {
                 bytes: vec![],
+                lines: vec![],
                 constants: vec![],
             }
         }
@@ -70,14 +74,26 @@ pub mod bytecode {
             }
         }
 
-        pub fn write_byte(&mut self, byte: u8) {
+        pub fn write_byte(&mut self, byte: u8, line: i32) {
             self.bytes.push(byte);
+            let last_line = self.lines.last().clone();
+            match last_line {
+                Some(last_line) => {
+                    if line == last_line.0 {
+                        let len = self.lines.len();
+                        self.lines[len - 1] = (last_line.0, last_line.1 + 1)
+                    } else {
+                        self.lines.push((line, 1));
+                    }
+                }
+                None => {self.lines.push((line, 1));}
+            }
         }
 
         // Whoa. (are there varargs in Rust? Idc to google it)
-        pub fn write_bytes(&mut self, byte1: u8, byte2: u8) {
-            self.write_byte(byte1);
-            self.write_byte(byte2);
+        pub fn write_bytes(&mut self, byte1: u8, byte2: u8, line: i32) {
+            self.write_byte(byte1, line);
+            self.write_byte(byte2, line);
         }
 
         pub fn get_byte(&self, idx: usize) -> Option<u8> {
@@ -85,6 +101,22 @@ pub mod bytecode {
                 return None;
             }
             Some(self.bytes[idx])
+        }
+
+        pub fn get_line(&self, byte_idx: usize) -> i32 {
+            let mut cur_byte = 0;
+            let mut line_idx = 0;
+            let mut line = 0;
+
+            while cur_byte < byte_idx {
+                if self.lines[line_idx].0 > line {
+                    line = self.lines[line_idx].0;
+                    cur_byte += self.lines[line_idx].1;
+                }
+                line_idx += 1;
+            }
+
+            line
         }
 
         pub fn get_constant(&self, idx: u8) -> Option<Value> {
@@ -122,7 +154,8 @@ pub mod bytecode {
                 Greater => Self::dis_simple(idx, "GREATER"),
                 Equals => Self::dis_simple(idx, "EQUALS"),
                 LogicAnd => Self::dis_simple(idx, "LOGIC_AND"),
-                LogicOr => Self::dis_simple(idx, "LOGIC_OR")
+                LogicOr => Self::dis_simple(idx, "LOGIC_OR"),
+                Pop => Self::dis_simple(idx, "POP"),
             }
         }
 

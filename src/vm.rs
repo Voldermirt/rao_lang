@@ -11,7 +11,7 @@ pub struct VM {
 impl VM {
     pub fn new() -> VM {
         VM {
-            code: CodeBlock::new(), // Dummy code; not used (bad code, I know)
+            code: CodeBlock::new(), // Dummy code; not used
             ip: 0,
             vals: vec![],
         }
@@ -23,29 +23,29 @@ impl VM {
 
         while let Ok(b) = self.next_byte() {
             let Ok(byte) = OpCode::from_byte(b) else {
-                return Self::error("Unrecognized byte {b} !");
+                return self.error("Unrecognized byte {b} !");
             };
 
             match byte {
                 OpCode::Return => break,
                 OpCode::Add => {
                     let Some(rhs) = self.pop_val()?.get_num() else {
-                        return Self::error("Expected number");
+                        return self.error("Expected number");
                     };
 
                     let Some(lhs) = self.pop_val()?.get_num() else {
-                        return Self::error("Expected number");
+                        return self.error("Expected number");
                     };
 
                     self.push_val(Value::Num(lhs + rhs));
                 }
                 OpCode::Sub => {
                     let Some(rhs) = self.pop_val()?.get_num() else {
-                        return Self::error("Expected number");
+                        return self.error("Expected number");
                     };
 
                     let Some(lhs) = self.pop_val()?.get_num() else {
-                        return Self::error("Expected number");
+                        return self.error("Expected number");
                     };
 
 
@@ -53,11 +53,11 @@ impl VM {
                 }
                 OpCode::Mul => {
                     let Some(rhs) = self.pop_val()?.get_num() else {
-                        return Self::error("Expected number");
+                        return self.error("Expected number");
                     };
 
                     let Some(lhs) = self.pop_val()?.get_num() else {
-                        return Self::error("Expected number");
+                        return self.error("Expected number");
                     };
 
 
@@ -65,30 +65,30 @@ impl VM {
                 }
                 OpCode::Div => {
                     let Some(rhs) = self.pop_val()?.get_num() else {
-                        return Self::error("Expected number");
+                        return self.error("Expected number");
                     };
 
                     let Some(lhs) = self.pop_val()?.get_num() else {
-                        return Self::error("Expected number");
+                        return self.error("Expected number");
                     };
 
                     if rhs == 0.0 {
-                        return Self::error("Division by zero!");
+                        return self.error("Division by zero!");
                     }
 
                     self.push_val(Value::Num(lhs / rhs));
                 }
                 OpCode::Mod => {
                     let Some(rhs) = self.pop_val()?.get_num() else {
-                        return Self::error("Expected number");
+                        return self.error("Expected number");
                     };
 
                     let Some(lhs) = self.pop_val()?.get_num() else {
-                        return Self::error("Expected number");
+                        return self.error("Expected number");
                     };
 
                     if rhs == 0.0 {
-                        return Self::error("Division by zero!");
+                        return self.error("Division by zero!");
                     }
 
                     self.push_val(Value::Num(lhs % rhs));
@@ -100,7 +100,7 @@ impl VM {
                 OpCode::Constant => {
                     let con = self.next_byte()?;
                     let Some(val) = self.code.get_constant(con) else {
-                        return Self::error(&format!("Constant at index {} doesn't exist", con));
+                        return self.error(&format!("Constant at index {} doesn't exist", con));
                     };
                     self.push_val(val);
                 }
@@ -108,13 +108,13 @@ impl VM {
                 OpCode::StoreVar => {}
                 OpCode::Negate => {
                     let Some(val) = self.pop_val()?.get_num() else {
-                        return Self::error("Expected number");
+                        return self.error("Expected number");
                     };
                     self.push_val(Value::Num(-val));
                 }
                 OpCode::Not => {
                     let Some(val) = self.pop_val()?.get_bool() else {
-                      return Self::error("Expected boolean");
+                      return self.error("Expected boolean");
                     };
                     self.push_val(Value::Bool(!val));
                 }
@@ -138,23 +138,26 @@ impl VM {
                 }
                 OpCode::LogicAnd => {
                     let Some(lhs) = self.pop_val()?.get_bool() else {
-                        return Self::error("Expected boolean")
+                        return self.error("Expected boolean")
                     };
                     let Some(rhs) = self.pop_val()?.get_bool() else {
-                        return Self::error("Expected boolean")
+                        return self.error("Expected boolean")
                     };
 
                     self.push_val(Value::Bool(lhs && rhs));
                 }
                 OpCode::LogicOr => {
                     let Some(lhs) = self.pop_val()?.get_bool() else {
-                        return Self::error("Expected boolean")
+                        return self.error("Expected boolean")
                     };
                     let Some(rhs) = self.pop_val()?.get_bool() else {
-                        return Self::error("Expected boolean")
+                        return self.error("Expected boolean")
                     };
 
                     self.push_val(Value::Bool(lhs || rhs));
+                }
+                OpCode::Pop => {
+                    self.pop_val()?;
                 }
             }
         }
@@ -183,7 +186,7 @@ impl VM {
     fn push_val(&mut self, val: Value) {
         self.vals.push(val);
     }
-    fn error(msg: &str) -> Result<(), RunError> {
-        Err(RunError::RuntimeError(msg.to_string()))
+    fn error(&self, msg: &str) -> Result<(), RunError> {
+        Err(RunError::RuntimeError(format!("Error on line {}: {}", self.code.get_line(self.ip - 1), msg)))
     }
 }
